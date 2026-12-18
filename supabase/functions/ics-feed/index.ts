@@ -1,6 +1,7 @@
 // Edge Function: ics-feed
 //
-// Liefert die Termine (Tabelle "termine") + automatische Treffen (Tabelle "plans")
+// Liefert die Termine (Tabelle "termine") + automatische Treffen (Tabelle "plans",
+// ausser denen, die per termine.plan_id mit einem Termin verknuepft sind)
 // als iCalendar-Feed (.ics) aus, zum Abonnieren in Google Kalender oder im
 // iOS/Apple-Kalender ("Kalenderabo hinzufuegen" / "Per URL"). Wird OHNE Login
 // aufgerufen (Kalender-Apps koennen sich nicht bei Supabase einloggen) -- Schutz
@@ -36,6 +37,7 @@ type Termin = {
   ort: string | null;
   beschreibung: string | null;
   kategorie: string;
+  plan_id?: string | null; // Migration v33: verknuepftes Treffen (Sonderstundenplan)
 };
 
 type Plan = {
@@ -202,8 +204,10 @@ Deno.serve(async (req) => {
       }));
     }
 
+    // Treffen, die mit einem Termin verknuepft sind, stehen nur als dieser Termin im Feed.
+    const linkedPlans = new Set((termine || []).map((t) => t.plan_id).filter(Boolean));
     for (const p of plans || []) {
-      if (!p.datum) continue;
+      if (!p.datum || linkedPlans.has(p.id)) continue;
       const tage = p.tage || 'fr_sa';
       let von = p.datum, bis = p.datum;
       if (tage === 'fr_sa') von = addDays(p.datum, -1);

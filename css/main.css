@@ -466,6 +466,8 @@ select,input[type=text],input[type=email],input[type=password],input[type=date],
 .cal-li-when{color:var(--text2);font-size:13px;margin-top:2px}
 .cal-li-meta{font-size:13px;margin-top:4px;color:var(--text)}
 .cal-li-link{color:var(--accent);font-weight:600}
+.cal-li-link.clickable{cursor:pointer}
+.cal-li-link.clickable:hover{text-decoration:underline}
 .cal-li-desc{font-size:13.5px;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}
 .td-detail{display:flex;flex-direction:column;gap:10px}
 .td-cat{margin-left:0}
@@ -522,6 +524,7 @@ select,input[type=text],input[type=email],input[type=password],input[type=date],
   background:transparent;padding:6px 13px;border-radius:999px;font-size:13px;cursor:pointer;font-weight:500}
 .tm-cat-btn.active{background:var(--cat-color,var(--accent));color:#fff;border-color:var(--cat-color,var(--accent))}
 .tm-time-row{display:flex;gap:12px;margin-bottom:16px}
+.tm-plan-hint{font-size:12px;margin:-4px 0 12px}
 .tm-time-icon{font-size:18px;line-height:1;padding-top:8px;color:var(--text2);flex:0 0 auto}
 .tm-time-fields{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
 .tm-time-line{display:flex;align-items:center;gap:8px}

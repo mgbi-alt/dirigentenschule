@@ -1167,7 +1167,12 @@ const ABGABE_COLOR='#b9790f';
 // Termine (editierbar) + Treffen aus der Stundenplan-Verwaltung + Abgabetermine der
 // Pruefungen zu Hause (beide nur lesend, abgeleitet) zusammengefuehrt.
 function calAllItems(){
-  const termine=cache.termine.map(t=>({...t, isTreffen:false, isAbgabe:false}));
+  // Ein Termin kann mit einem Treffen (Sonderstundenplan) verknuepft sein (termine.plan_id,
+  // Migration v33). Dann steht nur der Termin im Kalender, das Treffen nicht noch einmal.
+  const planIds=new Set(cache.plans.map(p=>p.id));
+  const termine=cache.termine.map(t=>({...t, isTreffen:false, isAbgabe:false,
+    planId:(t.plan_id&&planIds.has(t.plan_id))?t.plan_id:null}));
+  const linkedPlans=new Set(termine.map(t=>t.planId).filter(Boolean));
   // Abgabetermine werden aus den Hauspruefungen abgeleitet statt doppelt gepflegt:
   // aendert sich die Pruefung, stimmt der Kalender automatisch.
   const abgaben=(cache.homeExams||[]).filter(e=>e.abgabe_bis).map(e=>{
@@ -1180,7 +1185,7 @@ function calAllItems(){
   // plan.datum ist bei "fr_sa" das Samstags-Datum, der Freitag ergibt sich als Datum-1
   // (siehe treffenDateLabel). Bei "nur Freitag"/"nur Samstag" ist das Datum bereits der
   // jeweilige Tag selbst -- KEIN Verschieben (treffenDateLabel gibt dort einfach das Datum aus).
-  const treffen=cache.plans.filter(p=>!p.is_base && p.datum).map(p=>{
+  const treffen=cache.plans.filter(p=>!p.is_base && p.datum && !linkedPlans.has(p.id)).map(p=>{
     const tage=p.tage||'fr_sa';
     let von=p.datum, bis=p.datum;
     if(tage==='fr_sa'){
@@ -1226,6 +1231,7 @@ function terminDetailHtml(t){
     ${row('Wann',esc(terminWhen(t)))}
     ${t.ort?row('Ort',esc(t.ort)):''}
     ${t.beschreibung?row('Beschreibung',`<span class="td-desc">${esc(t.beschreibung)}</span>`):''}
+    ${t.planId?`<div><button type="button" class="btn-ghost" onclick="closeDialog();goToTreffen('${t.planId}')">Zum Stundenplan →</button></div>`:''}
   </div>`;
 }
 // Reine Ansicht eines Termins (fuer Nutzer ohne Bearbeitungsrecht).
@@ -1248,7 +1254,8 @@ function renderMonthList(monthNames, mFirst, mLast, edit){
     const shown=t.datum<mFirst?mFirst:t.datum;
     const [y,m,d]=shown.split('-').map(Number);
     const wd=WD_KURZ[new Date(y,m-1,d).getDay()];
-    const click=t.isTreffen?`goToTreffen('${t.id}')`:t.isAbgabe?`goToAbgaben()`:(edit?`openTerminDialog('${t.id}')`:'');
+    const click=t.isTreffen?`goToTreffen('${t.id}')`:t.isAbgabe?`goToAbgaben()`
+      :edit?`openTerminDialog('${t.id}')`:t.planId?`goToTreffen('${t.planId}')`:'';
     return `<div class="cal-li${click?' clickable':''}" style="--cat-color:${c.color}" ${click?`onclick="${click}"`:''}>
       <div class="cal-li-date"><span class="d">${d}</span><span class="w">${wd}</span></div>
       <div class="cal-li-body">
@@ -1257,6 +1264,7 @@ function renderMonthList(monthNames, mFirst, mLast, edit){
         ${t.ort?`<div class="cal-li-meta"><b>Ort:</b> ${esc(t.ort)}</div>`:''}
         ${t.beschreibung?`<div class="cal-li-desc">${esc(t.beschreibung)}</div>`:''}
         ${t.isTreffen?`<div class="cal-li-meta cal-li-link">Zum Stundenplan →</div>`:''}
+        ${t.planId?`<div class="cal-li-meta cal-li-link clickable" onclick="event.stopPropagation();goToTreffen('${t.planId}')">Zum Stundenplan →</div>`:''}
         ${t.isAbgabe?`<div class="cal-li-meta cal-li-link">Zur Prüfung →</div>`:''}
       </div></div>`;
   }).join('');
@@ -1389,9 +1397,17 @@ function openTerminDialog(id, prefillDate){
   $('#tm_bisuhrzeit').value=t?.bis_uhrzeit||'';
   $('#tm_ort').value=t?.ort||'';
   $('#tm_besch').value=t?.beschreibung||'';
+  $('#tm_plan').innerHTML=terminPlanOptions(t?.plan_id||'');
   $('#tmErr').textContent='';
   $('#tmDeleteBtn').hidden=!t;
   $('#terminModal').hidden=false;
+}
+// Auswahl "Sonderstundenplan": alle Treffen (ausser Grundplan), neueste zuerst.
+function terminPlanOptions(selId){
+  const list=cache.plans.filter(p=>!p.is_base)
+    .sort((a,b)=>(b.datum||'').localeCompare(a.datum||'') || (a.name||'').localeCompare(b.name||'','de'));
+  return `<option value="">– keiner –</option>`+list.map(p=>
+    `<option value="${p.id}" ${p.id===selId?'selected':''}>${esc(p.name||'Treffen')}${p.datum?' · '+esc(treffenDateLabel(p)):''}</option>`).join('');
 }
 function closeTerminModal(){ $('#terminModal').hidden=true; _tmEditId=null; }
 async function saveTermin(){
@@ -1406,13 +1422,19 @@ async function saveTermin(){
     ort:$('#tm_ort').value.trim()||null,
     beschreibung:$('#tm_besch').value.trim()||null,
   };
+  // plan_id nur mitschicken, wenn gesetzt oder die Spalte schon existiert (Migration v33),
+  // damit Speichern auch vor dem Einspielen der Migration funktioniert.
+  const planId=$('#tm_plan').value||null;
+  if(planId || cache.termine.some(x=>'plan_id' in x)) rec.plan_id=planId;
+  const errText=e=>/plan_id/.test(e.message)
+    ?'Verknüpfung mit Treffen noch nicht möglich: bitte zuerst supabase_migration_v33.sql einspielen.':e.message;
   if(_tmEditId){
     const {error}=await SB.from('termine').update(rec).eq('id',_tmEditId);
-    if(error){ $('#tmErr').textContent=error.message; return; }
+    if(error){ $('#tmErr').textContent=errText(error); return; }
     Object.assign(cache.termine.find(x=>x.id===_tmEditId), rec);
   }else{
     const {data,error}=await SB.from('termine').insert(rec).select().single();
-    if(error){ $('#tmErr').textContent=error.message; return; }
+    if(error){ $('#tmErr').textContent=errText(error); return; }
     cache.termine.push(data);
   }
   closeTerminModal(); renderKalender(); renderUpcomingEvents(); toast('Gespeichert');
@@ -1861,10 +1883,12 @@ function renderTreffen(){
     .sort((a,b)=>(b.datum||'').localeCompare(a.datum||'') || (a.name||'').localeCompare(b.name||''));
   $('#treffenList').innerHTML = list.map(p=>{
     const nAbs=cache.absences.filter(a=>a.plan_id===p.id).length;
+    const termin=cache.termine.find(t=>t.plan_id===p.id);
     return `<div class="person-item">
       <span class="pi-name">${esc(p.name)}</span>
       <span class="muted">${p.datum?treffenDateLabel(p):'—'}</span>
       <span class="role-pill">${tageLabel(p.tage||'fr_sa')}</span>
+      ${termin?`<span class="muted" title="Steht im Kalender nur als dieser Termin">📅 Termin: ${esc(termin.titel)}</span>`:''}
       <span class="muted">${nAbs} Abmeldung(en)</span>
       <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
         <button class="btn-ghost" onclick="manageAbsences('${p.id}')">Abmeldungen</button>
@@ -1903,6 +1927,7 @@ async function delTreffen(id){
   cache.plans=cache.plans.filter(p=>p.id!==id);
   cache.tt=cache.tt.filter(r=>r.plan_id!==id);
   cache.absences=cache.absences.filter(a=>a.plan_id!==id);
+  cache.termine.forEach(t=>{ if(t.plan_id===id) t.plan_id=null; }); // DB: on delete set null
   renderAdmin(); fillPlanSelect(); toast('Gelöscht');
 }
 function tageSelectHtml(id, selected){
