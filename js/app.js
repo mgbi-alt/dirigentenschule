@@ -549,7 +549,8 @@ function abgabeCardHtml(ex, edit){
       const lbl={upcoming:'noch nicht begonnen',open:'offen',overdue:'überfällig',done:st.late?'verspätet eingereicht':'eingereicht'}[st.key];
       const cls={upcoming:'',open:'',overdue:'cell-red',done:st.late?'cell-yellow':'cell-green'}[st.key];
       const when=st.up?new Date(st.up.uploaded_at).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):'–';
-      const link=st.up?`<a href="#" onclick="openAbgabePdf('${esc(st.up.file_path)}');return false">PDF ansehen</a>`:'–';
+      const link=st.up?`<a href="#" onclick="openAbgabePdf('${esc(st.up.file_path)}');return false">PDF ansehen</a>`
+        +(edit?` · <a href="#" onclick="deleteAbgabe('${ex.id}','${p.id}');return false">Entfernen</a>`:''):'–';
       return `<tr><td class="name">${esc(fullName(p))}</td><td class="${cls}">${lbl}</td><td>${esc(when)}</td><td>${link}</td></tr>`;
     }).join('');
     const missing=t>ex.abgabe_bis && done<stu.length;
@@ -644,6 +645,18 @@ async function uploadAbgabe(examId, file){
   const i=cache.homeUploads.findIndex(u=>u.exam_id===examId&&u.person_id===p.id);
   if(i>=0) cache.homeUploads[i]=data; else cache.homeUploads.push(data);
   renderAbgaben(); renderAbgabenStart(); toast('PDF eingereicht – danke!');
+}
+// Einzelne Abgabe entfernen (z.B. Test-Einreichung); der Schueler kann danach neu abgeben.
+async function deleteAbgabe(examId, personId){
+  const up=abgabeFor(examId, personId); if(!up||!canEdit('pruefungen')) return;
+  const p=personById(personId);
+  if(!confirm(`Abgabe von ${p?fullName(p):'diesem Schüler'} entfernen?\nDas PDF wird endgültig gelöscht, der Schüler kann danach neu einreichen.`)) return;
+  const r=await SB.storage.from('abgaben').remove([up.file_path]);
+  if(r.error){ toast('PDF konnte nicht gelöscht werden: '+r.error.message,'err'); return; }
+  const {error}=await SB.from('home_exam_uploads').delete().eq('id',up.id);
+  if(error){ toast(error.message,'err'); return; }
+  cache.homeUploads=cache.homeUploads.filter(u=>u!==up);
+  renderAbgaben(); renderAbgabenStart(); toast('Abgabe entfernt');
 }
 // Privater Bucket: PDF ueber kurzlebigen signierten Link oeffnen.
 async function openAbgabePdf(path){
