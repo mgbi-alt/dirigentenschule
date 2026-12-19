@@ -7,7 +7,7 @@
 --  Ablauf (Reihenfolge wie vorgegeben, je 20 Minuten pro Schueler):
 --    17:30 - 17:50  Lisandro Braun
 --    17:50 - 18:10  Tobias Heinrich
---    18:10 - 18:30  Jan Phillipp Bergen
+--    18:10 - 18:30  Jan-Philipp Bergen
 --    18:30 - 18:50  Lukas Klaus
 --    18:50 - 19:10  Bernd Falk
 --    19:10 - 19:30  Peter Giesbrecht
@@ -77,7 +77,7 @@ begin
   insert into timetable (plan_id, tag, zeit, zeit_sort, fach, schueler, sort, pruefung, pruefung_notiz) values
     (v_plan, 'freitag', '17:30 - 17:50', 1050, 'Dirigieren & Stimmbildung', 'Lisandro Braun',      1, true, 'Abschlussprüfung'),
     (v_plan, 'freitag', '17:50 - 18:10', 1070, 'Dirigieren & Stimmbildung', 'Tobias Heinrich',     1, true, 'Abschlussprüfung'),
-    (v_plan, 'freitag', '18:10 - 18:30', 1090, 'Dirigieren & Stimmbildung', 'Jan Phillipp Bergen', 1, true, 'Abschlussprüfung'),
+    (v_plan, 'freitag', '18:10 - 18:30', 1090, 'Dirigieren & Stimmbildung', 'Jan-Philipp Bergen',  1, true, 'Abschlussprüfung'),
     (v_plan, 'freitag', '18:30 - 18:50', 1110, 'Dirigieren & Stimmbildung', 'Lukas Klaus',         1, true, 'Abschlussprüfung'),
     (v_plan, 'freitag', '18:50 - 19:10', 1130, 'Dirigieren & Stimmbildung', 'Bernd Falk',          1, true, 'Abschlussprüfung'),
     (v_plan, 'freitag', '19:10 - 19:30', 1150, 'Dirigieren & Stimmbildung', 'Peter Giesbrecht',    1, true, 'Abschlussprüfung'),
