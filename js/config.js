@@ -20,6 +20,10 @@ const SUBJECTS = [
 // Ziel pro Fach (Minuten/Woche)
 const PRACTICE_TARGET = 30;
 
+// Kursende: letzte erfassbare Übe-Woche. Für diesen Kurs können keine Übezeiten
+// für die praktischen Fächer nach dieser ISO-Kalenderwoche eingetragen werden.
+const PRACTICE_END = { jahr: 2026, kw: 51 };
+
 // Bearbeitbare Bereiche (für Lehrer-Rechte, pro Tabelle)
 const EDIT_AREAS = [
   { key: 'zeiten',    label: 'Übezeiten' },

@@ -966,15 +966,24 @@ function fillPracticeFilters(){
   // Standard: neuestes Jahr, KW = Alle
   if(!$('#ptYear').value && years[0]) $('#ptYear').value=years[0];
 }
-// Datumsbereich (Mo–So) einer ISO-Kalenderwoche, z.B. "15.6.-21.6."
-function kwRange(jahr, kw){
+// Montag (00:00 UTC) einer ISO-Kalenderwoche als Date
+function kwMonday(jahr, kw){
   const simple=new Date(Date.UTC(jahr,0,1+(kw-1)*7));
   const dow=simple.getUTCDay();
   const monday=new Date(simple);
   if(dow<=4) monday.setUTCDate(simple.getUTCDate()-dow+1); else monday.setUTCDate(simple.getUTCDate()+8-dow);
+  return monday;
+}
+// Datumsbereich (Mo–So) einer ISO-Kalenderwoche, z.B. "15.6.-21.6."
+function kwRange(jahr, kw){
+  const monday=kwMonday(jahr, kw);
   const sunday=new Date(monday); sunday.setUTCDate(monday.getUTCDate()+6);
   const f=d=>`${d.getUTCDate()}.${d.getUTCMonth()+1}.`;
   return `${f(monday)}-${f(sunday)}`;
+}
+// true, wenn (jahr,kw) nach dem Kursende PRACTICE_END liegt – dann keine Übezeiten erfassbar
+function afterPracticeEnd(jahr, kw){
+  return jahr>PRACTICE_END.jahr || (jahr===PRACTICE_END.jahr && kw>PRACTICE_END.kw);
 }
 function renderPractice(){
   if(!$('#ptYear').options.length) fillPracticeFilters();
@@ -1042,9 +1051,14 @@ function editPractice(id){
 async function genPracticeWeek(){
   if(!isAdmin) return;
   const today=new Date().toISOString().slice(0,10);
-  const { error } = await SB.rpc('ensure_practice_until', { p_end: today });
+  // Kursende: nicht ueber die letzte erfassbare Woche (PRACTICE_END) hinaus erzeugen
+  const sunday=kwMonday(PRACTICE_END.jahr, PRACTICE_END.kw); sunday.setUTCDate(sunday.getUTCDate()+6);
+  const cap=sunday.toISOString().slice(0,10);
+  const p_end = today<cap ? today : cap;
+  const { error } = await SB.rpc('ensure_practice_until', { p_end });
   if(error){ toast(error.message,'err'); return; }
-  await loadAll(); fillPracticeFilters(); renderPractice(); toast('Fehlende Wocheneinträge bis heute erzeugt');
+  await loadAll(); fillPracticeFilters(); renderPractice();
+  toast(p_end===cap ? `Fehlende Wocheneinträge bis KW ${PRACTICE_END.kw}/${PRACTICE_END.jahr} (Kursende) erzeugt` : 'Fehlende Wocheneinträge bis heute erzeugt');
 }
 function createPractice(){
   if(!currentPerson){ toast('Bitte anmelden','err'); return; }
@@ -1053,14 +1067,20 @@ function createPractice(){
   const now=new Date();
   const body=`<label>Schüler<select id="dp_person" ${lockSelf?'disabled':''}>
       ${persons.map(p=>`<option value="${p.id}" ${p.id===me.id?'selected':''}>${esc(fullName(p))}</option>`).join('')}</select></label>
-    <label>Jahr<input type="number" id="dp_jahr" value="${now.getFullYear()}"></label>
+    <label>Jahr<input type="number" id="dp_jahr" value="${Math.min(now.getFullYear(),PRACTICE_END.jahr)}"></label>
     <label>KW<input type="number" id="dp_kw" min="1" max="53" value="${isoWeek(now)}"></label>
     ${SUBJECTS.map(s=>`<label>${s.label} (Min)<select id="dp_${s.key}">${minOpts(0)}</select></label>`).join('')}
-    ${isAdmin?`<label class="chk"><input type="checkbox" id="dp_ferien"> Ferien</label>`:''}`;
+    ${isAdmin?`<label class="chk"><input type="checkbox" id="dp_ferien"> Ferien</label>`:''}
+    <p class="muted">Für diesen Kurs sind Übezeiten nur bis KW ${PRACTICE_END.kw}/${PRACTICE_END.jahr} erfassbar.</p>`;
   openDialog('Neuer Eintrag (praktische Fächer)', body, async()=>{
     const pid=lockSelf?me.id:$('#dp_person').value;
-    const rec={person_id:pid, jahr:parseInt($('#dp_jahr').value)||now.getFullYear(),
-      kw:parseInt($('#dp_kw').value)||isoWeek(now), datum:new Date().toISOString().slice(0,10),
+    const jahr=parseInt($('#dp_jahr').value)||now.getFullYear();
+    const kw=parseInt($('#dp_kw').value)||isoWeek(now);
+    if(afterPracticeEnd(jahr,kw)){
+      toast(`Für diesen Kurs können keine Übezeiten nach KW ${PRACTICE_END.kw}/${PRACTICE_END.jahr} eingetragen werden.`,'err');
+      return false;
+    }
+    const rec={person_id:pid, jahr, kw, datum:new Date().toISOString().slice(0,10),
       ferien:isAdmin?$('#dp_ferien').checked:false};
     SUBJECTS.forEach(s=>rec[s.key]=parseInt($('#dp_'+s.key).value)||0);
     const {data,error}=await SB.from('practice_times').upsert(rec,{onConflict:'person_id,jahr,kw'}).select().single();
